@@ -16,11 +16,14 @@ chrome.action.onClicked.addListener((tab) => {
       }
 
       // Function to monitor DOM for checkboxes
+      // This function now processes the *first* found checkbox and its associated elements.
       function monitorCheckboxes() {
-        const checkboxes = document.querySelectorAll('input[type="checkbox"]');
-        console.log('Checkboxes found:', checkboxes.length); // Log the count for clarity
+        // Find only the first checkbox
+        const checkbox = document.querySelector('input[type="checkbox"]');
+        console.log('Looking for checkbox...');
 
-        checkboxes.forEach(checkbox => {
+        if (checkbox) {
+          console.log('First checkbox found:', checkbox);
           const parentElement = checkbox.parentElement; // Get the parent element
           if (parentElement) {
             const nextSiblingOfParent = parentElement.nextElementSibling; // Get the next sibling of the parent
@@ -33,60 +36,61 @@ chrome.action.onClicked.addListener((tab) => {
                 editableDiv.click(); // Simulate a click to interact
                 editableDiv.focus(); // Ensure the element has focus
 
-                // Use a timeout to allow focus to settle, similar to the execCommand approach
+                // Use a timeout to allow focus to settle
                 setTimeout(() => {
                   if (document.activeElement === editableDiv) {
                     try {
-                      // 1. Get the current selection
                       const selection = window.getSelection();
                       if (!selection) {
                           console.error('Could not get window selection.');
                           return;
                       }
 
-                      // 2. Select all content within the editable div
                       const range = document.createRange();
                       range.selectNodeContents(editableDiv);
-                      selection.removeAllRanges(); // Clear any existing selections
+                      selection.removeAllRanges();
                       selection.addRange(range); // Add the new range covering the div's content
 
-                      // 3. Dispatch an InputEvent to simulate typing "Hello"
-                      // This event will replace the selected content
-                      // Dispatch a 'beforeinput' event
                       const textToInsert = 'Hello';
-                      const beforeInputEvent = new InputEvent('beforeinput', { // Changed from 'input'
+                      // Dispatch a 'beforeinput' event to simulate typing "Hello"
+                      const beforeInputEvent = new InputEvent('beforeinput', {
                         bubbles: true,
                         cancelable: true, // 'beforeinput' is often cancelable
                         data: textToInsert,
-                        inputType: 'insertText',
-                        // You might need to add more properties depending on the specific editor implementation
-                        // isComposing: false, // Often true for complex input, false for simple insertion
+                        inputType: 'insertText', // This event will replace the selected content
                       });
 
                       const dispatched = editableDiv.dispatchEvent(beforeInputEvent);
 
+                      // If the event was NOT canceled by a listener (e.g., your Scala code calling preventDefault()),
+                      // the browser might still try to perform a default action for 'insertText'.
+                      // However, your Scala code *should* be calling preventDefault().
                       if (dispatched) {
-                         // If the event was NOT canceled by a listener (e.g., your Scala code calling preventDefault()),
-                         // the browser might still try to perform a default action for 'insertText'.
-                         // However, your Scala code *should* be calling preventDefault().
-                         console.log('Successfully dispatched beforeInputEvent.');
-                         // The textContent will likely NOT be updated by the browser if preventDefault() was called.
-                         // Your Scala code is responsible for updating the view.
-                         console.log('Editable div text content after dispatching event (likely unchanged if event was handled and canceled):', editableDiv.textContent);
+                          console.log('Successfully dispatched beforeInputEvent.');
+                          console.log('Editable div text content after dispatching event (likely unchanged if event was handled and canceled):', editableDiv.textContent);
                       } else {
-                         // This 'else' block means event.preventDefault() was called by a listener.
-                         console.log('beforeInputEvent was canceled (preventDefault() called by a listener). This is expected if the Scala handler is working.');
-                         console.log('Editable div text content (should be updated by Scala handler):', editableDiv.textContent);
+                          console.log('beforeInputEvent was canceled (preventDefault() called by a listener). This is expected if the Scala handler is working.');
+                          console.log('Editable div text content (should be updated by Scala handler):', editableDiv.textContent);
                       }
 
                       // Optional: Clear the selection after editing
                       selection.removeAllRanges();
 
+
+
+                      // // --- Simulate clicking the checkbox ---
+                      // console.log('Attempting to click the checkbox:', checkbox);
+                      // // Simulating a click is often more effective than setting .checked = true
+                      // // and dispatching a 'change' event, as it triggers framework listeners.
+                      // checkbox.click();
+                      // console.log('Checkbox click event dispatched.');
+                      // // --- End checkbox clicking logic ---
+
                     } catch (e) {
-                      console.error('Error during simulated editing:', e);
+                      console.error('Error during simulated editing or checkbox click:', e);
                     }
                   } else {
-                    console.error('Editable div is not the active element after focus attempt. Skipping edit commands.');
+                    console.error('Editable div is not the active element after focus attempt. Skipping edit commands and checkbox click.');
                   }
                 }, 100); // 100ms delay, adjust if needed
 
@@ -99,16 +103,29 @@ chrome.action.onClicked.addListener((tab) => {
           } else {
             console.log('No parent element found for checkbox:', checkbox);
           }
-        });
+        } else {
+            console.log('No checkbox found on the page.');
+        }
       }
+
 
       // Execute the functions
       setTimeout(() => {
         clickButton();
+        // Initial check for checkboxes
         monitorCheckboxes();
         // Observe the DOM for changes and re-run monitorCheckboxes
+        // The observer will trigger monitorCheckboxes again if new checkboxes appear
         const observer = new MutationObserver(monitorCheckboxes);
+        // Observe changes to the body and its descendants
         observer.observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true });
+        console.log('MutationObserver started.');
+
+        // Optional: Disconnect observer after a certain time or condition
+        // setTimeout(() => {
+        //   observer.disconnect();
+        //   console.log('MutationObserver disconnected.');
+        // }, 60000); // Disconnect after 60 seconds
       }, 2000); // Delay to allow page to load
     }
   });
