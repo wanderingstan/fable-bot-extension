@@ -1,6 +1,8 @@
 // Navigate to the target URL
 // window.location.href = 'https://localhost/#?deviceId=alice%40user.fable.is';
 
+var runAuto = true; // Set to false to disable auto-running
+
 function clickButton() {
   const buttons = Array.from(document.getElementsByTagName("button"));
   const actionableButton = buttons.find(
@@ -97,8 +99,10 @@ async function monitorCheckboxes() {
   }
   // --- End of new code for robot indicator ---
 
-  const checkbox = document.querySelector('input[type="checkbox"]');
-  console.log("Looking for task checkbox...");
+  const checkbox = document.querySelector(
+    'input[type="checkbox"]:not(:checked)'
+  );
+  console.log("Looking for unchecked task checkbox...");
 
   if (checkbox) {
     console.log("Just passed debugger call.");
@@ -146,7 +150,7 @@ async function monitorCheckboxes() {
                 const workingTextEvent = new InputEvent("beforeinput", {
                   bubbles: true,
                   cancelable: true,
-                  data: "Working...",
+                  data: " Working...",
                   inputType: "insertText",
                 });
                 editableDiv.dispatchEvent(workingTextEvent);
@@ -184,25 +188,28 @@ async function monitorCheckboxes() {
                   selection.addRange(range);
                 }
 
-                contentToPaste = originalTextForLLM + "\n- " + llmResponseText;
+                contentToPaste = "- " + llmResponseText + "\n";
                 console.log(
                   "Content Script: Preparing to insert LLM response text:",
                   contentToPaste
                 );
 
-                const llmInsertEvent = new InputEvent("beforeinput", {
-                  bubbles: true,
-                  cancelable: true,
-                  data: originalTextForLLM + "\n- " + llmResponseText,
-                  inputType: "insertText",
-                });
-
-                // const llmInsertEvent = new ClipboardEvent("paste", {
+                // const llmInsertEvent = new InputEvent("beforeinput", {
                 //   bubbles: true,
                 //   cancelable: true,
-                //   dataType: "text/plain",
-                //   data: contentToPaste,
+                //   data: originalTextForLLM + "\n- " + llmResponseText,
+                //   inputType: "insertText",
                 // });
+
+                const dataTransfer = new DataTransfer();
+                dataTransfer.setData("text/plain", contentToPaste);
+
+                const llmInsertEvent = new ClipboardEvent("paste", {
+                  bubbles: true,
+                  cancelable: true, // This is correct; it indicates the event *can* be canceled.
+                  clipboardData: dataTransfer, // This is the standard way to provide data.
+                });
+
                 editableDiv.dispatchEvent(llmInsertEvent);
                 console.log("Content Script: LLM response event dispatched.");
                 console.log(
@@ -271,15 +278,17 @@ async function monitorCheckboxes() {
 clickButton();
 monitorCheckboxes();
 
-// // setTimeout(() => {
-// var fableBotChecker = setInterval(() => {
-//   monitorCheckboxes();
-//   // const observer = new MutationObserver(() => monitorCheckboxes());
-//   // observer.observe(document.body, {
-//   //   subtree: true,
-//   //   attributes: true,
-//   //   childList: true,
-//   //   characterData: true,
-//   // });
-//   // console.log("MutationObserver started.");
-// }, 2000);
+if (runAuto) {
+  // setTimeout(() => {
+  var fableBotChecker = setInterval(() => {
+    monitorCheckboxes();
+    // const observer = new MutationObserver(() => monitorCheckboxes());
+    // observer.observe(document.body, {
+    //   subtree: true,
+    //   attributes: true,
+    //   childList: true,
+    //   characterData: true,
+    // });
+    // console.log("MutationObserver started.");
+  }, 2000);
+}
