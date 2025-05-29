@@ -111,7 +111,7 @@ async function monitorCheckboxes() {
           'div[contenteditable="true"]'
         );
         if (editableDiv) {
-          if (editableDiv.textContent.trim() === "Working...") {
+          if (editableDiv.textContent.includes("Working...")) {
             // console.log("Content Script: Editable div already 'Working...', skipping.", editableDiv);
             return; // Skip if already being processed
           }
@@ -179,22 +179,24 @@ async function monitorCheckboxes() {
                 } else {
                   range = document.createRange();
                   range.selectNodeContents(editableDiv); // Select current content (should be "Working...")
-                  range.collapse(false); // <<< Add this line to collapse the range to its end point
+                  // range.collapse(false); // <<< Add this line to collapse the range to its end point
                   selection.removeAllRanges();
                   selection.addRange(range);
                 }
 
-                contentToPaste = "\n- yo\n- " + llmResponseText;
+                contentToPaste = originalTextForLLM + "\n- " + llmResponseText;
                 console.log(
                   "Content Script: Preparing to insert LLM response text:",
                   contentToPaste
                 );
+
                 const llmInsertEvent = new InputEvent("beforeinput", {
                   bubbles: true,
                   cancelable: true,
-                  data: "\n" + llmResponseText,
+                  data: originalTextForLLM + "\n- " + llmResponseText,
                   inputType: "insertText",
                 });
+
                 // const llmInsertEvent = new ClipboardEvent("paste", {
                 //   bubbles: true,
                 //   cancelable: true,
