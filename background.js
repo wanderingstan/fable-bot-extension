@@ -1,12 +1,78 @@
+// IMPORTANT: API Key Management
+// In a real extension, YOUR_GEMINI_API_KEY should NOT be hardcoded here.
+// Consider:
+// 1. Having the user enter it via an options page (chrome.storage.sync).
+// 2. Using a backend proxy service that you control, which securely stores the API key.
+// For local development and testing, you might temporarily place it here.
+// const GEMINI_API_KEY = "AIzaSyCwIDM9Bp3vV9Y_0pwtN4Q_nmFHPPsCNQQ"; // Replace with your actual key for real API calls
+const GEMINI_API_KEY = "AIzaSyAYjpsAieR6al8--tT4h8nfs1ndoJF1fVA"; // Replace with your actual key for real API calls
+
+// curl -X GET "https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyAYjpsAieR6al8--tT4h8nfs1ndoJF1fVA"
+
+// Listen for messages from content scripts
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === "getLLMResponse") {
+    const promptText = request.prompt;
+    console.log('Background: Received prompt for LLM:', promptText);
+
+    async function fetchLLMResponse(prompt) {
+      if (!GEMINI_API_KEY || GEMINI_API_KEY === "YOUR_GEMINI_API_KEY_GOES_HERE") { // Added check for placeholder
+        console.warn("Background: GEMINI_API_KEY is not set or is a placeholder. Returning mock response.");
+        return `Mock LLM response for: "${prompt}" (API Key Missing)`;
+      }
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro-latest:generateContent?key=${GEMINI_API_KEY}`;
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            // Add safetySettings and generationConfig as needed
+          }),
+        });
+        if (!response.ok) {
+          const errorData = await response.text();
+          console.error('Background: Gemini API Error:', response.status, errorData);
+          // Try to parse errorData if it's JSON
+          try {
+            const parsedError = JSON.parse(errorData);
+            if (parsedError && parsedError.error && parsedError.error.message) {
+              return `Error from LLM API: ${response.status} - ${parsedError.error.message}`;
+            }
+          } catch (e) { /* Ignore parsing error, use raw text */ }
+          return `Error from LLM API: ${response.status} - ${errorData.substring(0, 200)}`; // Truncate long errors
+        }
+        const data = await response.json();
+        if (data.candidates && data.candidates.length > 0 &&
+            data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts.length > 0) {
+          return data.candidates[0].content.parts[0].text;
+        } else {
+          console.error('Background: Unexpected LLM API response format:', data);
+          return 'Error: Could not parse LLM response.';
+        }
+      } catch (error) {
+        console.error('Background: Error fetching LLM response:', error);
+        return `Error: Network or other issue fetching LLM response. ${error.message}`;
+      }
+    }
+
+    fetchLLMResponse(promptText).then(llmText => {
+      sendResponse({ llmText: llmText });
+    });
+
+    return true; // Indicates that the response will be sent asynchronously
+  }
+});
+
 chrome.action.onClicked.addListener((tab) => {
   chrome.scripting.executeScript({
     target: { tabId: tab.id },
     function: () => {
       // Navigate to the target URL
-      // window.location.href = 'https://localhost/';
       window.location.href = 'https://localhost/#?deviceId=alice%40user.fable.is';
 
-      // Function to click the button
       function clickButton() {
         const buttons = Array.from(document.getElementsByTagName('button'));
         const actionableButton = buttons.find(button => button.textContent === 'Actionable');
@@ -15,84 +81,127 @@ chrome.action.onClicked.addListener((tab) => {
         }
       }
 
-      // Function to monitor DOM for checkboxes
-      // This function now processes the *first* found checkbox and its associated elements.
-      function monitorCheckboxes() {
-        // Find only the first checkbox
+      async function getLLMReplacementText(originalText) {
+        console.log("Content Script: Sending prompt to background for LLM:", originalText);
+        try {
+          const response = await chrome.runtime.sendMessage({
+            action: "getLLMResponse",
+            prompt: originalText
+          });
+          if (chrome.runtime.lastError) {
+            console.error("Content Script: Error sending message:", chrome.runtime.lastError.message);
+            return `Error: ${chrome.runtime.lastError.message}`;
+          }
+          if (response && response.llmText) {
+            console.log("Content Script: Received LLM response:", response.llmText);
+            return response.llmText;
+          } else {
+            console.error("Content Script: Invalid or empty LLM response from background:", response);
+            return `Error: Could not get LLM response for "${originalText}" (Invalid Background Response)`;
+          }
+        } catch (error) {
+          console.error("Content Script: Exception while getting LLM response:", error);
+          if (chrome.runtime.lastError) {
+             console.error("Content Script: (Catch Block) Error sending message:", chrome.runtime.lastError.message);
+             return `Error: ${chrome.runtime.lastError.message}`;
+          }
+          return `Error: LLM communication failed for "${originalText}" (Exception: ${error.message})`;
+        }
+      }
+
+      async function monitorCheckboxes() {
         const checkbox = document.querySelector('input[type="checkbox"]');
-        console.log('Looking for checkbox...');
+        console.log('Looking for task checkbox...');
 
         if (checkbox) {
           console.log('First checkbox found:', checkbox);
-          const parentElement = checkbox.parentElement; // Get the parent element
+          const parentElement = checkbox.parentElement;
           if (parentElement) {
-            const nextSiblingOfParent = parentElement.nextElementSibling; // Get the next sibling of the parent
+            const nextSiblingOfParent = parentElement.nextElementSibling;
             if (nextSiblingOfParent) {
               const editableDiv = nextSiblingOfParent.querySelector('div[contenteditable="true"]');
               if (editableDiv) {
-                console.log('Found editable div. Original text content:', editableDiv.textContent);
 
-                // Simulate editing the content
-                editableDiv.click(); // Simulate a click to interact
-                editableDiv.focus(); // Ensure the element has focus
+                if (editableDiv.textContent.trim() === "Working...") {
+                  // console.log("Content Script: Editable div already 'Working...', skipping.", editableDiv);
+                  return; // Skip if already being processed
+                }
+                const originalTextForLLM = editableDiv.textContent; // Capture original text for LLM
+                console.log('Found editable div. Original text for LLM:', originalTextForLLM);
 
-                // Use a timeout to allow focus to settle
-                setTimeout(() => {
+                editableDiv.click();
+                editableDiv.focus();
+
+                setTimeout(async () => {
                   if (document.activeElement === editableDiv) {
                     try {
-                      const selection = window.getSelection();
+                      // --- Stage 1: Set text to "Working..." ---
+                      console.log("Content Script: Setting text to 'Working...'");
+                      editableDiv.focus(); // Ensure focus
+                      let selection = window.getSelection();
                       if (!selection) {
-                          console.error('Could not get window selection.');
+                          console.error('Could not get window selection for "Working..." update.');
                           return;
                       }
-
-                      const range = document.createRange();
+                      let range = document.createRange();
                       range.selectNodeContents(editableDiv);
                       selection.removeAllRanges();
-                      selection.addRange(range); // Add the new range covering the div's content
+                      selection.addRange(range);
 
-                      const textToInsert = 'Hello';
-                      // Dispatch a 'beforeinput' event to simulate typing "Hello"
-                      const beforeInputEvent = new InputEvent('beforeinput', {
+                      const workingTextEvent = new InputEvent('beforeinput', {
                         bubbles: true,
-                        cancelable: true, // 'beforeinput' is often cancelable
-                        data: textToInsert,
-                        inputType: 'insertText', // This event will replace the selected content
+                        cancelable: true,
+                        data: "Working...",
+                        inputType: 'insertText',
                       });
+                      editableDiv.dispatchEvent(workingTextEvent);
+                      console.log("Content Script: 'Working...' event dispatched.");
+                      // Assuming the Scala backend updates the div content to "Working..."
 
-                      const dispatched = editableDiv.dispatchEvent(beforeInputEvent);
+                      // --- Stage 2: Get LLM response for the *original* text ---
+                      console.log("Content Script: Requesting LLM to process original text:", originalTextForLLM);
+                      const llmResponseText = await getLLMReplacementText(originalTextForLLM);
+                      console.log("Content Script: Text to insert from LLM:", llmResponseText);
 
-                      // If the event was NOT canceled by a listener (e.g., your Scala code calling preventDefault()),
-                      // the browser might still try to perform a default action for 'insertText'.
-                      // However, your Scala code *should* be calling preventDefault().
-                      if (dispatched) {
-                          console.log('Successfully dispatched beforeInputEvent.');
-                          console.log('Editable div text content after dispatching event (likely unchanged if event was handled and canceled):', editableDiv.textContent);
+                      // --- Stage 3: Replace "Working..." with LLM response ---
+                      // Ensure the div is still focused and "Working..." is selected
+                      editableDiv.focus(); // Re-ensure focus
+                      selection = window.getSelection();
+                      if (!selection) {
+                          console.error('Could not get window selection for LLM response update.');
+                          // Potentially try to recover or just log, as the checkbox click is next
+                          // For now, we'll proceed to checkbox click even if this selection fails
                       } else {
-                          console.log('beforeInputEvent was canceled (preventDefault() called by a listener). This is expected if the Scala handler is working.');
-                          console.log('Editable div text content (should be updated by Scala handler):', editableDiv.textContent);
+                          range = document.createRange();
+                          range.selectNodeContents(editableDiv); // Select current content (should be "Working...")
+                          selection.removeAllRanges();
+                          selection.addRange(range);
                       }
 
-                      // Optional: Clear the selection after editing
-                      selection.removeAllRanges();
+                      const llmInsertEvent = new InputEvent('beforeinput', {
+                        bubbles: true,
+                        cancelable: true,
+                        data: llmResponseText,
+                        inputType: 'insertText',
+                      });
+                      editableDiv.dispatchEvent(llmInsertEvent);
+                      console.log("Content Script: LLM response event dispatched.");
+                      console.log('Editable div text content (may not be immediately updated by this script):', editableDiv.textContent);
 
+                      if(selection) selection.removeAllRanges(); // Clear selection
 
-
-                      // // --- Simulate clicking the checkbox ---
-                      // console.log('Attempting to click the checkbox:', checkbox);
-                      // // Simulating a click is often more effective than setting .checked = true
-                      // // and dispatching a 'change' event, as it triggers framework listeners.
-                      // checkbox.click();
-                      // console.log('Checkbox click event dispatched.');
-                      // // --- End checkbox clicking logic ---
+                      // --- Click the checkbox ---
+                      console.log('Attempting to click the checkbox:', checkbox);
+                      checkbox.click();
+                      console.log('Checkbox click event dispatched.');
 
                     } catch (e) {
                       console.error('Error during simulated editing or checkbox click:', e);
                     }
                   } else {
-                    console.error('Editable div is not the active element after focus attempt. Skipping edit commands and checkbox click.');
+                    console.error('Editable div is not the active element after focus attempt. Skipping operations.');
                   }
-                }, 100); // 100ms delay, adjust if needed
+                }, 100); // Delay for focus and initial "Working..." update to settle
 
               } else {
                 console.log('No contenteditable="true" div found in the next sibling of the parent of checkbox:', checkbox);
@@ -108,25 +217,13 @@ chrome.action.onClicked.addListener((tab) => {
         }
       }
 
-
-      // Execute the functions
       setTimeout(() => {
         clickButton();
-        // Initial check for checkboxes
         monitorCheckboxes();
-        // Observe the DOM for changes and re-run monitorCheckboxes
-        // The observer will trigger monitorCheckboxes again if new checkboxes appear
-        const observer = new MutationObserver(monitorCheckboxes);
-        // Observe changes to the body and its descendants
+        const observer = new MutationObserver(() => monitorCheckboxes());
         observer.observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true });
         console.log('MutationObserver started.');
-
-        // Optional: Disconnect observer after a certain time or condition
-        // setTimeout(() => {
-        //   observer.disconnect();
-        //   console.log('MutationObserver disconnected.');
-        // }, 60000); // Disconnect after 60 seconds
-      }, 2000); // Delay to allow page to load
+      }, 2000);
     }
   });
 });
