@@ -89,7 +89,7 @@ async function monitorCheckboxes() {
     robotElement.style.fontSize = "40px"; // Adjust size as needed
     robotElement.style.zIndex = "2147483647"; // Max 32-bit signed integer for "always on top"
     robotElement.style.textShadow =
-      "0 0 5px #0f0, 0 0 10px #0f0, 0 0 15px #0f0, 0 0 20px #0f0"; // Green glow
+      "0 0 5px #4537EE, 0 0 10px #4537EE, 0 0 15px #4537EE, 0 0 20px #4537EE"; // Green glow
     robotElement.style.animation =
       "fableBotFloatAnimation 3s ease-in-out infinite";
     // robotElement.style.pointerEvents = "none"; // Prevent the robot from interfering with mouse events
