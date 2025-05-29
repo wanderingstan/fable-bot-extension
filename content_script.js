@@ -243,6 +243,8 @@ async function monitorCheckboxes() {
   } else {
     console.log("No checkbox found on the page.");
 
+    // We may need to expand a section to find the checkbox.
+
     // Find all spans with the class 'bg-yellow-300'
     const potentialArrows = document.querySelectorAll(
       "span.text-gray-500.cursor-pointer"
@@ -262,9 +264,11 @@ async function monitorCheckboxes() {
   }
 }
 
+// Navitagte to "actionable"
+clickButton();
+
 // setTimeout(() => {
-setInterval(() => {
-  clickButton();
+var fableBotChecker = setInterval(() => {
   monitorCheckboxes();
   // const observer = new MutationObserver(() => monitorCheckboxes());
   // observer.observe(document.body, {
