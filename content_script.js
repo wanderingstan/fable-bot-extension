@@ -90,7 +90,8 @@ async function monitorCheckboxes() {
       "0 0 5px #0f0, 0 0 10px #0f0, 0 0 15px #0f0, 0 0 20px #0f0"; // Green glow
     robotElement.style.animation =
       "fableBotFloatAnimation 3s ease-in-out infinite";
-    robotElement.style.pointerEvents = "none"; // Prevent the robot from interfering with mouse events
+    // robotElement.style.pointerEvents = "none"; // Prevent the robot from interfering with mouse events
+    robotElement.onclick = monitorCheckboxes;
     document.body.appendChild(robotElement);
     console.log("Content Script: Floating robot indicator added/ensured.");
   }
@@ -266,16 +267,17 @@ async function monitorCheckboxes() {
 
 // Navitagte to "actionable"
 clickButton();
+monitorCheckboxes();
 
-// setTimeout(() => {
-var fableBotChecker = setInterval(() => {
-  monitorCheckboxes();
-  // const observer = new MutationObserver(() => monitorCheckboxes());
-  // observer.observe(document.body, {
-  //   subtree: true,
-  //   attributes: true,
-  //   childList: true,
-  //   characterData: true,
-  // });
-  // console.log("MutationObserver started.");
-}, 2000);
+// // setTimeout(() => {
+// var fableBotChecker = setInterval(() => {
+//   monitorCheckboxes();
+//   // const observer = new MutationObserver(() => monitorCheckboxes());
+//   // observer.observe(document.body, {
+//   //   subtree: true,
+//   //   attributes: true,
+//   //   childList: true,
+//   //   characterData: true,
+//   // });
+//   // console.log("MutationObserver started.");
+// }, 2000);
