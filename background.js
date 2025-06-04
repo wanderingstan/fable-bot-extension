@@ -1,3 +1,5 @@
+// background.js
+
 // IMPORTANT: API Key Management
 // In a real extension, YOUR_GEMINI_API_KEY should NOT be hardcoded here.
 // Consider:
@@ -5,7 +7,14 @@
 // 2. Using a backend proxy service that you control, which securely stores the API key.
 // For local development and testing, you might temporarily place it here.
 // const GEMINI_API_KEY = "AIzaSyCwIDM9Bp3vV9Y_0pwtN4Q_nmFHPPsCNQQ"; // Replace with your actual key for real API calls
-const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_GOES_HERE"; // Replace with your actual key for real API calls
+// const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_GOES_HERE"; // Replace with your actual key for real API calls
+
+let GEMINI_API_KEY = "";
+
+chrome.storage.sync.get(["geminiApiKey"], function (data) {
+  GEMINI_API_KEY = data.geminiApiKey || "";
+  console.log("Background: Gemini API Key loaded:", GEMINI_API_KEY);
+});
 
 // List available models:
 // curl -X GET "https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyAYjpsAieR6al8--tT4h8nfs1ndoJF1fVA"
@@ -17,10 +26,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     console.log("Background: Received prompt for LLM:", promptText);
 
     async function fetchLLMResponse(prompt) {
-      if (
-        !GEMINI_API_KEY ||
-        GEMINI_API_KEY === "YOUR_GEMINI_API_KEY_GOES_HERE"
-      ) {
+      if (!GEMINI_API_KEY) {
         // Added check for placeholder
         sendResponse({
           llmText:

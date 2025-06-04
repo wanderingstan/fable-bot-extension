@@ -14,6 +14,21 @@ chrome.storage.sync.get(
       data.cooldown !== undefined ? data.cooldown * 1000 : 15 * 1000;
     workingText =
       data.workingText !== undefined ? data.workingText : " Working...";
+
+    if (runAuto) {
+      // setTimeout(() => {
+      var fableBotChecker = setInterval(() => {
+        monitorCheckboxes();
+        // const observer = new MutationObserver(() => monitorCheckboxes());
+        // observer.observe(document.body, {
+        //   subtree: true,
+        //   attributes: true,
+        //   childList: true,
+        //   characterData: true,
+        // });
+        // console.log("MutationObserver started.");
+      }, 2000);
+    }
   }
 );
 
@@ -311,18 +326,3 @@ async function monitorCheckboxes() {
 // Navitagte to "actionable"
 clickButton();
 monitorCheckboxes();
-
-if (runAuto) {
-  // setTimeout(() => {
-  var fableBotChecker = setInterval(() => {
-    monitorCheckboxes();
-    // const observer = new MutationObserver(() => monitorCheckboxes());
-    // observer.observe(document.body, {
-    //   subtree: true,
-    //   attributes: true,
-    //   childList: true,
-    //   characterData: true,
-    // });
-    // console.log("MutationObserver started.");
-  }, 2000);
-}
