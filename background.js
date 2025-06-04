@@ -4,8 +4,8 @@
 // 1. Having the user enter it via an options page (chrome.storage.sync).
 // 2. Using a backend proxy service that you control, which securely stores the API key.
 // For local development and testing, you might temporarily place it here.
-const GEMINI_API_KEY = "AIzaSyCwIDM9Bp3vV9Y_0pwtN4Q_nmFHPPsCNQQ"; // Replace with your actual key for real API calls
-// const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_GOES_HERE"; // Replace with your actual key for real API calls
+// const GEMINI_API_KEY = "AIzaSyCwIDM9Bp3vV9Y_0pwtN4Q_nmFHPPsCNQQ"; // Replace with your actual key for real API calls
+const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_GOES_HERE"; // Replace with your actual key for real API calls
 
 // List available models:
 // curl -X GET "https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyAYjpsAieR6al8--tT4h8nfs1ndoJF1fVA"
@@ -22,7 +22,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         GEMINI_API_KEY === "YOUR_GEMINI_API_KEY_GOES_HERE"
       ) {
         // Added check for placeholder
-        sendResponse({ llmText: "[Response from LLM would go here.]" });
+        sendResponse({
+          llmText:
+            "[Response from LLM would go here.]\n* Possibly with LLM bullets\n* and more!",
+        });
         return true;
       }
       // const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro-latest:generateContent?key=${GEMINI_API_KEY}`;

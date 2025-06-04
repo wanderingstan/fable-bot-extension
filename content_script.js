@@ -1,7 +1,10 @@
 // Navigate to the target URL
 // window.location.href = 'https://localhost/#?deviceId=alice%40user.fable.is';
 
-var runAuto = true; // Set to false to disable auto-running
+var runAuto = false; // Set to false to disable auto-running
+
+let lastBotCallTimestamp = 0; // Timestamp of the last successful monitorCheckboxes execution
+const BOT_CALL_COOLDOWN_MS = 15 * 1000; // 60 * 1000 = one minute in milliseconds
 
 function clickButton() {
   const buttons = Array.from(document.getElementsByTagName("button"));
@@ -57,6 +60,21 @@ async function getLLMReplacementText(originalText) {
 }
 
 async function monitorCheckboxes() {
+  const now = Date.now();
+  if (now - lastBotCallTimestamp < BOT_CALL_COOLDOWN_MS) {
+    console.log(
+      `Content Script: monitorCheckboxes call skipped due to cooldown. Last call: ${new Date(
+        lastBotCallTimestamp
+      ).toLocaleTimeString()}, Current time: ${new Date(
+        now
+      ).toLocaleTimeString()}`
+    );
+    return;
+  }
+
+  // If we proceed, update the timestamp for the current execution attempt that will run its logic.
+  // lastBotCallTimestamp will be updated again only if this run is successful (finds a checkbox and processes it).
+  // For simplicity, we'll update it here, meaning any call that passes the cooldown will reset the timer.
   // --- Start of new code for robot indicator ---
   const robotId = "fable-glowing-robot-indicator";
   const animationStyleId = "fable-robot-animation-styles";
@@ -158,6 +176,7 @@ async function monitorCheckboxes() {
                 // Assuming the Scala backend updates the div content to "Working..."
 
                 // --- Stage 2: Get LLM response for the *original* text ---
+                lastBotCallTimestamp = now; // Update timestamp as we are processing a checkbox
                 console.log(
                   "Content Script: Requesting LLM to process original text:",
                   originalTextForLLM
@@ -172,7 +191,7 @@ async function monitorCheckboxes() {
 
                 // --- Stage 3: Replace "Working..." with LLM response ---
                 // Ensure the div is still focused and "Working..." is selected
-                editableDiv.focus(); // Re-ensure focus
+                editableDiv.focus();
                 selection = window.getSelection();
                 if (!selection) {
                   console.error(
@@ -183,7 +202,7 @@ async function monitorCheckboxes() {
                 } else {
                   range = document.createRange();
                   range.selectNodeContents(editableDiv); // Select current content (should be "Working...")
-                  // range.collapse(false); // <<< Add this line to collapse the range to its end point
+                  range.collapse(true); // true => collapse to the start, false => collapse to the end
                   selection.removeAllRanges();
                   selection.addRange(range);
                 }
@@ -194,29 +213,33 @@ async function monitorCheckboxes() {
                   contentToPaste
                 );
 
-                // const llmInsertEvent = new InputEvent("beforeinput", {
-                //   bubbles: true,
-                //   cancelable: true,
-                //   data: originalTextForLLM + "\n- " + llmResponseText,
-                //   inputType: "insertText",
-                // });
+                // Text
+                {
+                  const llmInsertEvent = new InputEvent("beforeinput", {
+                    bubbles: true,
+                    cancelable: true,
+                    data: "\n  " + contentToPaste,
+                    inputType: "insertText",
+                  });
+                }
+                // Paste/Insert
+                {
+                  const dataTransfer = new DataTransfer();
+                  dataTransfer.setData("text/plain", contentToPaste);
 
-                const dataTransfer = new DataTransfer();
-                dataTransfer.setData("text/plain", contentToPaste);
+                  const llmInsertEvent = new ClipboardEvent("paste", {
+                    bubbles: true,
+                    cancelable: true, // This is correct; it indicates the event *can* be canceled.
+                    clipboardData: dataTransfer, // This is the standard way to provide data.
+                  });
 
-                const llmInsertEvent = new ClipboardEvent("paste", {
-                  bubbles: true,
-                  cancelable: true, // This is correct; it indicates the event *can* be canceled.
-                  clipboardData: dataTransfer, // This is the standard way to provide data.
-                });
-
-                editableDiv.dispatchEvent(llmInsertEvent);
-                console.log("Content Script: LLM response event dispatched.");
-                console.log(
-                  "Editable div text content (may not be immediately updated by this script):",
-                  editableDiv.textContent
-                );
-
+                  editableDiv.dispatchEvent(llmInsertEvent);
+                  console.log("Content Script: LLM response event dispatched.");
+                  console.log(
+                    "Editable div text content (may not be immediately updated by this script):",
+                    editableDiv.textContent
+                  );
+                }
                 if (selection) selection.removeAllRanges(); // Clear selection
 
                 // --- Click the checkbox ---
@@ -272,7 +295,7 @@ async function monitorCheckboxes() {
       expandArrow.click();
     }
   }
-}
+} // End of monitorCheckboxes
 
 // Navitagte to "actionable"
 clickButton();
