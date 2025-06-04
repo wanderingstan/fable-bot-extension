@@ -1,10 +1,21 @@
 // Navigate to the target URL
 // window.location.href = 'https://localhost/#?deviceId=alice%40user.fable.is';
 
-var runAuto = false; // Set to false to disable auto-running
-
 let lastBotCallTimestamp = 0; // Timestamp of the last successful monitorCheckboxes execution
-const BOT_CALL_COOLDOWN_MS = 15 * 1000; // 60 * 1000 = one minute in milliseconds
+let runAuto = false;
+let BOT_CALL_COOLDOWN_MS = 15 * 1000;
+let workingText = " Working...";
+
+chrome.storage.sync.get(
+  ["runAuto", "cooldown", "workingText"],
+  function (data) {
+    runAuto = data.runAuto !== undefined ? data.runAuto : false;
+    BOT_CALL_COOLDOWN_MS =
+      data.cooldown !== undefined ? data.cooldown * 1000 : 15 * 1000;
+    workingText =
+      data.workingText !== undefined ? data.workingText : " Working...";
+  }
+);
 
 function clickButton() {
   const buttons = Array.from(document.getElementsByTagName("button"));
@@ -133,7 +144,7 @@ async function monitorCheckboxes() {
           'div[contenteditable="true"]'
         );
         if (editableDiv) {
-          if (editableDiv.textContent.includes("Working...")) {
+          if (editableDiv.textContent.includes(workingText)) {
             // console.log("Content Script: Editable div already 'Working...', skipping.", editableDiv);
             return; // Skip if already being processed
           }
@@ -149,13 +160,13 @@ async function monitorCheckboxes() {
           setTimeout(async () => {
             if (document.activeElement === editableDiv) {
               try {
-                // --- Stage 1: Set text to "Working..." ---
+                // --- Stage 1: Set text to workingText ---
                 console.log("Content Script: Setting text to 'Working...'");
                 editableDiv.focus(); // Ensure focus
                 let selection = window.getSelection();
                 if (!selection) {
                   console.error(
-                    'Could not get window selection for "Working..." update.'
+                    "Could not get window selection for workingText update."
                   );
                   return;
                 }
@@ -168,12 +179,12 @@ async function monitorCheckboxes() {
                 const workingTextEvent = new InputEvent("beforeinput", {
                   bubbles: true,
                   cancelable: true,
-                  data: " Working...",
+                  data: workingText,
                   inputType: "insertText",
                 });
                 editableDiv.dispatchEvent(workingTextEvent);
                 console.log("Content Script: 'Working...' event dispatched.");
-                // Assuming the Scala backend updates the div content to "Working..."
+                // Assuming the Scala backend updates the div content to workingText
 
                 // --- Stage 2: Get LLM response for the *original* text ---
                 lastBotCallTimestamp = now; // Update timestamp as we are processing a checkbox
@@ -189,8 +200,8 @@ async function monitorCheckboxes() {
                   llmResponseText
                 );
 
-                // --- Stage 3: Replace "Working..." with LLM response ---
-                // Ensure the div is still focused and "Working..." is selected
+                // --- Stage 3: Replace workingText with LLM response ---
+                // Ensure the div is still focused and workingText is selected
                 editableDiv.focus();
                 selection = window.getSelection();
                 if (!selection) {
@@ -201,7 +212,7 @@ async function monitorCheckboxes() {
                   // For now, we'll proceed to checkbox click even if this selection fails
                 } else {
                   range = document.createRange();
-                  range.selectNodeContents(editableDiv); // Select current content (should be "Working...")
+                  range.selectNodeContents(editableDiv); // Select current content (should be workingText)
                   range.collapse(true); // true => collapse to the start, false => collapse to the end
                   selection.removeAllRanges();
                   selection.addRange(range);
@@ -257,7 +268,7 @@ async function monitorCheckboxes() {
                 "Editable div is not the active element after focus attempt. Skipping operations."
               );
             }
-          }, 100); // Delay for focus and initial "Working..." update to settle
+          }, 100); // Delay for focus and initial workingText update to settle
         } else {
           console.log(
             'No contenteditable="true" div found in the next sibling of the parent of checkbox:',
